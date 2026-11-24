@@ -1,0 +1,1379 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Dashboard Rekapitulasi Banpang 2026</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; }
+      .shadow-sm, .shadow, .shadow-md { box-shadow: none !important; }
+      .kecamatan-block { page-break-inside: avoid; margin-bottom: 20px; }
+    }
+    table.rekap-table {
+      border: 2px solid #1e293b;
+    }
+    table.rekap-table th, table.rekap-table td {
+      border: 1px solid #94a3b8;
+      padding: 5px 7px;
+      font-size: 12px;
+    }
+    /* Garis tebal pemisah antar kelompok kolom utama (Wilayah | PBP | Status Penyerahan | Verifikasi) */
+    table.rekap-table th.garis-tebal,
+    table.rekap-table td.garis-tebal {
+      border-right: 3px solid #1e293b !important;
+    }
+    /* Garis tegas pemisah header dan baris total */
+    table.rekap-table thead tr:last-child th,
+    table.rekap-table thead tr:first-child th[rowspan="2"] {
+      border-bottom: 2.5px solid #1e293b !important;
+    }
+    table.rekap-table tfoot tr:first-child td {
+      border-top: 2.5px solid #1e293b !important;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans antialiased">
+
+  <!-- TOP NAVBAR -->
+  <header class="bg-gradient-to-r from-blue-900 via-blue-800 to-indigo-900 text-white shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs uppercase tracking-wider bg-blue-700/80 px-2.5 py-0.5 rounded-full font-semibold">
+            Monitoring Penyaluran Bantuan Pangan
+          </span>
+          <span id="badgeLastUpdate" class="text-xs bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 px-2.5 py-0.5 rounded-full">
+            Memuat status...
+          </span>
+          <? if (isAdmin) { ?>
+            <span class="text-xs bg-amber-400 text-slate-900 px-2.5 py-0.5 rounded-full font-bold">
+              Mode Admin
+            </span>
+          <? } else { ?>
+            <span class="text-xs bg-white/15 text-blue-100 border border-white/25 px-2.5 py-0.5 rounded-full font-medium">
+              Mode Lihat Saja
+            </span>
+          <? } ?>
+        </div>
+        <h1 id="judulDashboard" class="text-xl md:text-2xl font-bold mt-1.5">
+          HASIL REKAPITULASI PENYALURAN BANPANG 2026
+        </h1>
+        <p id="subJudulDashboard" class="text-xs md:text-sm text-blue-200">
+          Pilih Kabupaten / Kota pada filter di bawah
+        </p>
+      </div>
+
+      <!-- PANEL KANAN HEADER: HANYA TAMPIL UNTUK ADMIN -->
+      <? if (isAdmin) { ?>
+      <div class="flex flex-wrap items-center gap-2 bg-white/10 p-2.5 rounded-xl border border-white/15 no-print">
+        <div class="flex flex-col">
+          <label for="inputTanggalUpload" class="text-[10px] uppercase tracking-wider text-blue-200 font-semibold">
+            Tanggal Laporan
+          </label>
+          <input type="date" id="inputTanggalUpload"
+            class="bg-white text-slate-800 text-xs font-semibold rounded-lg px-2.5 py-1.5 focus:outline-none" />
+        </div>
+
+        <label id="btnUploadLabel"
+          class="cursor-pointer bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold px-3.5 py-2.5 rounded-lg shadow transition flex items-center gap-1.5 mt-2 sm:mt-0">
+          <span id="btnUploadText">Upload & Publikasikan CSV</span>
+          <input type="file" id="inputCsvFile" accept=".csv" multiple class="hidden" />
+        </label>
+
+        <button onclick="window.print()"
+          class="bg-white/15 hover:bg-white/25 text-white text-xs font-medium px-3 py-2.5 rounded-lg transition mt-2 sm:mt-0">
+          Cetak
+        </button>
+      </div>
+      <? } else { ?>
+      <div class="flex items-center gap-2 no-print">
+        <button onclick="window.print()"
+          class="bg-white/15 hover:bg-white/25 text-white text-xs font-medium px-4 py-2.5 rounded-lg border border-white/20 transition">
+          Cetak / Simpan PDF
+        </button>
+      </div>
+      <? } ?>
+    </div>
+
+    <!-- NAVIGATION TABS -->
+    <div class="max-w-7xl mx-auto px-4 flex gap-2 border-t border-white/10 pt-2 no-print">
+      <button id="tabBtnWilayah" onclick="pindahTab('wilayah')"
+        class="px-4 py-2.5 text-xs md:text-sm font-bold rounded-t-lg bg-slate-100 text-blue-900 transition">
+        Rekap Wilayah (Terkini)
+      </button>
+      <button id="tabBtnDaily" onclick="pindahTab('daily')"
+        class="px-4 py-2.5 text-xs md:text-sm font-semibold rounded-t-lg text-blue-100 hover:bg-white/10 transition flex items-center gap-1.5">
+        <span>Rekap Daily (Per Kecamatan & Kelurahan)</span>
+        <span id="badgeJumlahHari" class="text-xs bg-amber-400 text-slate-900 font-extrabold px-2 py-0.5 rounded-full">0</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- NOTIFIKASI STATUS -->
+  <div id="bannerNotif" class="hidden max-w-7xl mx-auto px-4 mt-4 no-print">
+    <div id="bannerNotifBox" class="p-3.5 rounded-xl text-xs md:text-sm font-medium flex items-center justify-between shadow-sm">
+      <span id="bannerNotifText"></span>
+      <button onclick="document.getElementById('bannerNotif').classList.add('hidden')" class="text-xs underline ml-4">Tutup</button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- TAB 1: REKAP WILAYAH TERKINI                                          -->
+  <!-- ===================================================================== -->
+  <main id="viewWilayah" class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+
+    <!-- FILTER BAR (KABUPATEN/KOTA TERLEBIH DAHULU, LALU KECAMATAN) -->
+    <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4 no-print">
+      <div class="flex flex-wrap items-center gap-3">
+        <!-- 1. FILTER KABUPATEN / KOTA -->
+        <div class="flex items-center gap-2">
+          <label for="filterKabupaten" class="text-xs font-bold text-slate-700 uppercase">Kabupaten / Kota:</label>
+          <select id="filterKabupaten"
+            class="bg-blue-50 border border-blue-300 text-blue-950 text-xs rounded-lg focus:ring-blue-500 focus:border-blue-500 px-2.5 py-1.5 min-w-[210px] font-semibold">
+            <option value="">-- Pilih Kabupaten / Kota --</option>
+          </select>
+        </div>
+
+        <!-- 2. FILTER KECAMATAN -->
+        <div class="flex items-center gap-2">
+          <label for="filterKecamatan" class="text-xs font-bold text-slate-700 uppercase">Kecamatan:</label>
+          <select id="filterKecamatan"
+            class="bg-slate-50 border border-slate-300 text-slate-800 text-xs rounded-lg focus:ring-blue-500 focus:border-blue-500 px-2.5 py-1.5 min-w-[230px] font-medium">
+            <option value="ALL">RINGKASAN SEMUA KECAMATAN</option>
+          </select>
+        </div>
+
+        <span id="badgeTanggalAktif" class="text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-1.5 rounded-lg">
+          Data Tanggal: -
+        </span>
+      </div>
+
+      <div id="infoStatusData" class="text-xs text-slate-500 font-medium">
+        Menghubungkan ke database Google Sheets...
+      </div>
+    </div>
+
+    <!-- PROMPT PILIH KABUPATEN/KOTA JIKA BELUM DIPILIH -->
+    <div id="promptPilihKabupaten" class="hidden bg-white p-10 rounded-xl shadow-sm border border-slate-200 text-center space-y-2">
+      <h2 class="text-base font-bold text-slate-800">Pilih Kabupaten / Kota Terlebih Dahulu</h2>
+      <p class="text-xs text-slate-500 max-w-md mx-auto">
+        Tersedia lebih dari satu wilayah Kabupaten / Kota. Silakan pilih Kabupaten / Kota pada filter di atas untuk menampilkan data rekapitulasi.
+      </p>
+    </div>
+
+    <!-- KONTEN DATA TAB 1 -->
+    <div id="kontenUtamaWilayah" class="space-y-6">
+      <!-- 4 KARTU KPI UTAMA -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-blue-600">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Total Alokasi PBP</p>
+          <p id="kpiTotal" class="text-2xl font-extrabold text-slate-800 mt-1">0</p>
+          <p id="kpiWilayahCount" class="text-xs text-slate-400 mt-1">0 Wilayah</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-emerald-500">
+          <div class="flex justify-between items-start">
+            <div>
+              <p class="text-xs font-semibold text-slate-500 uppercase">Sudah Diserahkan</p>
+              <p id="kpiDiserahkan" class="text-2xl font-extrabold text-emerald-600 mt-1">0</p>
+            </div>
+            <span id="kpiPctSerah" class="text-xs font-bold bg-emerald-100 text-emerald-700 px-2 py-1 rounded-md">0.00%</span>
+          </div>
+          <div class="w-full bg-slate-200 rounded-full h-1.5 mt-3">
+            <div id="barSerah" class="bg-emerald-500 h-1.5 rounded-full" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-amber-500">
+          <div class="flex justify-between items-start">
+            <div>
+              <p class="text-xs font-semibold text-slate-500 uppercase">Belum Diserahkan</p>
+              <p id="kpiBelumSerah" class="text-2xl font-extrabold text-amber-600 mt-1">0</p>
+            </div>
+            <span id="kpiPctBelum" class="text-xs font-bold bg-amber-100 text-amber-700 px-2 py-1 rounded-md">0.00%</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-2">Sisa target penyaluran</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-indigo-500">
+          <div class="flex justify-between items-start">
+            <div>
+              <p class="text-xs font-semibold text-slate-500 uppercase">Terverifikasi (Diterima)</p>
+              <p id="kpiDiterima" class="text-2xl font-extrabold text-indigo-600 mt-1">0</p>
+            </div>
+            <span id="kpiPctVerif" class="text-xs font-bold bg-indigo-100 text-indigo-700 px-2 py-1 rounded-md">0.00%</span>
+          </div>
+          <p id="kpiVerifDetail" class="text-xs text-slate-400 mt-2">Ditolak: 0 | Belum: 0</p>
+        </div>
+      </section>
+
+      <!-- GRAFIK VISUALISASI WILAYAH -->
+      <section class="grid grid-cols-1 lg:grid-cols-3 gap-4 no-print">
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 lg:col-span-2">
+          <h2 id="judulChartBatang" class="text-sm font-bold text-slate-700 mb-3">
+            Progres Penyerahan per Kecamatan (Diserahkan vs Belum)
+          </h2>
+          <div class="h-72">
+            <canvas id="chartPenyerahan"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+          <h2 class="text-sm font-bold text-slate-700 mb-3">
+            Komposisi Status Penerima PBP
+          </h2>
+          <div class="h-72 flex items-center justify-center">
+            <canvas id="chartStatus"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- WADAH TABEL REKAPITULASI WILAYAH -->
+      <section id="containerTabelWilayah" class="space-y-6">
+        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 text-center text-slate-400 text-xs">
+          Memuat data rekapitulasi...
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- TAB 2: REKAP DAILY (KECAMATAN & KELURAHAN + PENAMBAHAN HARIAN)        -->
+  <!-- ===================================================================== -->
+  <main id="viewDaily" class="hidden max-w-7xl mx-auto px-4 py-6 space-y-6">
+
+    <!-- PANEL FILTER KABUPATEN/KOTA, TANGGAL, KECAMATAN, & MODE PENAMBAHAN HARIAN -->
+    <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 space-y-3 no-print">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div class="flex flex-wrap items-end gap-3">
+          <div>
+            <label for="filterKabupatenDaily" class="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+              1. Kabupaten / Kota
+            </label>
+            <select id="filterKabupatenDaily"
+              class="bg-blue-50 border border-blue-300 text-blue-950 text-xs rounded-lg px-2.5 py-1.5 font-semibold min-w-[200px]">
+              <option value="">-- Pilih Kabupaten / Kota --</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="selectTanggalDaily" class="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+              2. Tanggal Rekap Daily
+            </label>
+            <select id="selectTanggalDaily"
+              class="bg-slate-50 border border-slate-300 text-slate-800 text-xs rounded-lg px-2.5 py-1.5 font-semibold min-w-[190px]">
+            </select>
+          </div>
+
+          <div>
+            <label for="filterKecamatanDaily" class="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+              3. Cakupan Kecamatan
+            </label>
+            <select id="filterKecamatanDaily"
+              class="bg-slate-50 border border-slate-300 text-slate-800 text-xs rounded-lg px-2.5 py-1.5 font-medium min-w-[240px]">
+              <option value="ALL_DETAIL">SEMUA KECAMATAN & KELURAHAN (LENGKAP)</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="modeAngkaDaily" class="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+              4. Tampilan Angka
+            </label>
+            <select id="modeAngkaDaily"
+              class="bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs rounded-lg px-2.5 py-1.5 font-semibold">
+              <option value="BOTH">Kumulatif + Penambahan Harian (+)</option>
+              <option value="DELTA_ONLY">Hanya Penambahan Harian (+ Saja)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button onclick="exportDailyKeCsv()"
+            class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition">
+            Export CSV Daily
+          </button>
+          <? if (isAdmin) { ?>
+          <button id="btnHapusTanggalDaily" onclick="konfirmasiHapusTanggalAktif()"
+            class="bg-red-100 hover:bg-red-200 text-red-700 text-xs font-semibold px-3 py-1.5 rounded-lg transition">
+            Hapus Tanggal Ini
+          </button>
+          <? } ?>
+        </div>
+      </div>
+
+      <div id="infoPembandingDaily" class="text-xs bg-slate-100 text-slate-700 px-3 py-2 rounded-lg border border-slate-200">
+        Memuat perbandingan harian...
+      </div>
+    </div>
+
+    <!-- PROMPT PILIH KABUPATEN/KOTA DI TAB DAILY -->
+    <div id="promptPilihKabupatenDaily" class="hidden bg-white p-10 rounded-xl shadow-sm border border-slate-200 text-center space-y-2">
+      <h2 class="text-base font-bold text-slate-800">Pilih Kabupaten / Kota Terlebih Dahulu</h2>
+      <p class="text-xs text-slate-500 max-w-md mx-auto">
+        Silakan pilih Kabupaten / Kota pada filter pertama di atas untuk menampilkan rekapitulasi harian beserta penambahan per kecamatan dan kelurahan.
+      </p>
+    </div>
+
+    <div id="kontenUtamaDaily" class="space-y-6">
+      <!-- 4 KARTU KPI PENAMBAHAN HARIAN -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-emerald-500">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Penambahan Diserahkan</p>
+          <p id="dailyKpiSerah" class="text-2xl font-extrabold text-emerald-600 mt-1">+0</p>
+          <p id="dailyKpiSerahSub" class="text-xs text-slate-400 mt-1">Total kumulatif: 0</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-indigo-500">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Penambahan Diverifikasi</p>
+          <p id="dailyKpiTerima" class="text-2xl font-extrabold text-indigo-600 mt-1">+0</p>
+          <p id="dailyKpiTerimaSub" class="text-xs text-slate-400 mt-1">Total diterima: 0</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-red-500">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Penambahan Ditolak</p>
+          <p id="dailyKpiTolak" class="text-2xl font-extrabold text-red-600 mt-1">+0</p>
+          <p id="dailyKpiTolakSub" class="text-xs text-slate-400 mt-1">Total ditolak: 0</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-fuchsia-500">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Rincian Status Penambahan</p>
+          <p id="dailyKpiStatusDetail" class="text-xs font-bold text-slate-700 mt-2 leading-relaxed">
+            Normal: +0 | 1KK: +0<br>Perwakilan: +0 | Pengganti: +0
+          </p>
+        </div>
+      </section>
+
+      <!-- WADAH TABEL REKAP DAILY -->
+      <section id="containerTabelDaily" class="space-y-6">
+        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 text-center text-slate-400 text-xs">
+          Belum ada riwayat upload harian.
+        </div>
+      </section>
+    </div>
+
+  </main>
+
+  <script>
+    const APP_AUTH = {
+      isAdmin: <?!= JSON.stringify(isAdmin) ?>,
+      adminKey: <?!= JSON.stringify(adminKey) ?>
+    };
+
+    let STATE_APP = {
+      hasData: false,
+      kabupatenList: [],
+      kabupatenMap: {}
+    };
+
+    let chartBarInstance = null;
+    let chartDonutInstance = null;
+
+    const fmtNum = (n) => Number(n || 0).toLocaleString('id-ID');
+    const fmtPct = (part, total) => total > 0 ? ((part / total) * 100).toFixed(2) + '%' : '0.00%';
+
+    function tampilkanNotif(pesan, jenis = 'success') {
+      const box = document.getElementById('bannerNotifBox');
+      const wrap = document.getElementById('bannerNotif');
+      document.getElementById('bannerNotifText').textContent = pesan;
+      box.className = jenis === 'error'
+        ? 'p-3.5 rounded-xl text-xs md:text-sm font-medium flex items-center justify-between shadow-sm bg-red-100 text-red-800 border border-red-300'
+        : 'p-3.5 rounded-xl text-xs md:text-sm font-medium flex items-center justify-between shadow-sm bg-emerald-100 text-emerald-900 border border-emerald-300';
+      wrap.classList.remove('hidden');
+    }
+
+    function pindahTab(namaTab) {
+      const isWilayah = namaTab === 'wilayah';
+      document.getElementById('viewWilayah').classList.toggle('hidden', !isWilayah);
+      document.getElementById('viewDaily').classList.toggle('hidden', isWilayah);
+
+      document.getElementById('tabBtnWilayah').className = isWilayah
+        ? 'px-4 py-2.5 text-xs md:text-sm font-bold rounded-t-lg bg-slate-100 text-blue-900 transition'
+        : 'px-4 py-2.5 text-xs md:text-sm font-semibold rounded-t-lg text-blue-100 hover:bg-white/10 transition';
+
+      document.getElementById('tabBtnDaily').className = !isWilayah
+        ? 'px-4 py-2.5 text-xs md:text-sm font-bold rounded-t-lg bg-slate-100 text-blue-900 transition flex items-center gap-1.5'
+        : 'px-4 py-2.5 text-xs md:text-sm font-semibold rounded-t-lg text-blue-100 hover:bg-white/10 transition flex items-center gap-1.5';
+
+      if (!isWilayah) {
+        renderTabDaily();
+      }
+    }
+
+    // 1. Inisialisasi halaman & muat otomatis dari Google Sheets
+    window.addEventListener('DOMContentLoaded', () => {
+      const inputTgl = document.getElementById('inputTanggalUpload');
+      if (inputTgl) {
+        const today = new Date();
+        const yyyy = today.getFullYear();
+        const mm = String(today.getMonth() + 1).padStart(2, '0');
+        const dd = String(today.getDate()).padStart(2, '0');
+        inputTgl.value = `${yyyy}-${mm}-${dd}`;
+      }
+
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler((res) => terimaDataServer(res))
+          .withFailureHandler((err) => {
+            document.getElementById('infoStatusData').textContent = 'Gagal memuat dari server: ' + err.message;
+          })
+          .getDashboardData();
+      }
+    });
+
+    function terimaDataServer(res, kabFokusSetelahUpload = '') {
+      STATE_APP.hasData = Boolean(res && res.hasData);
+      STATE_APP.kabupatenList = res?.kabupatenList || [];
+      STATE_APP.kabupatenMap = res?.kabupatenMap || {};
+
+      const selKab1 = document.getElementById('filterKabupaten');
+      const selKab2 = document.getElementById('filterKabupatenDaily');
+      const prevKab1 = kabFokusSetelahUpload || selKab1.value;
+      const prevKab2 = kabFokusSetelahUpload || selKab2.value;
+
+      selKab1.innerHTML = `<option value="">-- Pilih Kabupaten / Kota --</option>`;
+      selKab2.innerHTML = `<option value="">-- Pilih Kabupaten / Kota --</option>`;
+
+      STATE_APP.kabupatenList.forEach(kab => {
+        const o1 = document.createElement('option');
+        o1.value = kab;
+        o1.textContent = kab;
+        selKab1.appendChild(o1);
+
+        const o2 = document.createElement('option');
+        o2.value = kab;
+        o2.textContent = kab;
+        selKab2.appendChild(o2);
+      });
+
+      if (STATE_APP.kabupatenList.length === 1) {
+        selKab1.value = STATE_APP.kabupatenList[0];
+        selKab2.value = STATE_APP.kabupatenList[0];
+      } else if (STATE_APP.kabupatenList.length > 1) {
+        selKab1.value = STATE_APP.kabupatenList.includes(prevKab1) ? prevKab1 : '';
+        selKab2.value = STATE_APP.kabupatenList.includes(prevKab2) ? prevKab2 : '';
+      }
+
+      if (STATE_APP.hasData) {
+        document.getElementById('badgeLastUpdate').textContent = `Tersedia ${STATE_APP.kabupatenList.length} Kabupaten / Kota`;
+        onGantiKabupatenWilayah();
+        onGantiKabupatenDaily();
+      } else {
+        document.getElementById('badgeLastUpdate').textContent = 'Belum Ada Data Publik';
+        document.getElementById('infoStatusData').textContent = 'Menunggu admin mengunggah data laporan.';
+        document.getElementById('kontenUtamaWilayah').classList.add('hidden');
+        document.getElementById('promptPilihKabupaten').classList.remove('hidden');
+        document.getElementById('promptPilihKabupaten').innerHTML = `
+          <h2 class="text-base font-bold text-slate-800">Belum Ada Data Laporan</h2>
+          <p class="text-xs text-slate-500 max-w-md mx-auto">
+            ${APP_AUTH.isAdmin
+              ? 'Pilih Tanggal Laporan lalu klik Upload & Publikasikan CSV di pojok kanan atas.'
+              : 'Belum ada data laporan yang dipublikasikan oleh Admin.'}
+          </p>
+        `;
+      }
+    }
+
+    // =========================================================================
+    // SINKRONISASI FILTER KABUPATEN/KOTA -> FILTER KECAMATAN (TAB 1)
+    // =========================================================================
+    document.getElementById('filterKabupaten').addEventListener('change', () => {
+      document.getElementById('filterKabupatenDaily').value = document.getElementById('filterKabupaten').value;
+      onGantiKabupatenWilayah();
+      onGantiKabupatenDaily();
+    });
+
+    function onGantiKabupatenWilayah() {
+      const kab = document.getElementById('filterKabupaten').value;
+      const selKec = document.getElementById('filterKecamatan');
+
+      if (!kab || !STATE_APP.kabupatenMap[kab]) {
+        selKec.innerHTML = `<option value="ALL">RINGKASAN SEMUA KECAMATAN</option>`;
+        document.getElementById('kontenUtamaWilayah').classList.add('hidden');
+        document.getElementById('promptPilihKabupaten').classList.remove('hidden');
+        document.getElementById('subJudulDashboard').textContent = 'Pilih Kabupaten / Kota pada filter di bawah';
+        document.getElementById('badgeTanggalAktif').textContent = 'Data Tanggal: -';
+        document.getElementById('infoStatusData').textContent = `Tersedia ${STATE_APP.kabupatenList.length} Kabupaten / Kota`;
+        return;
+      }
+
+      document.getElementById('promptPilihKabupaten').classList.add('hidden');
+      document.getElementById('kontenUtamaWilayah').classList.remove('hidden');
+
+      const snap = STATE_APP.kabupatenMap[kab].latest;
+      const listKec = snap ? (snap.listKecamatan || []) : [];
+
+      selKec.innerHTML = `
+        <option value="ALL">RINGKASAN SEMUA KECAMATAN</option>
+        <option value="ALL_DETAIL">SEMUA KECAMATAN & KELURAHAN (LENGKAP)</option>
+      `;
+
+      listKec.forEach((kec, idx) => {
+        const opt = document.createElement('option');
+        opt.value = String(idx);
+        opt.textContent = `${idx + 1}. KECAMATAN ${kec.nama.toUpperCase()}`;
+        selKec.appendChild(opt);
+      });
+
+      renderTabWilayah();
+    }
+
+    // =========================================================================
+    // SINKRONISASI FILTER KABUPATEN/KOTA -> TANGGAL & KECAMATAN (TAB 2 DAILY)
+    // =========================================================================
+    document.getElementById('filterKabupatenDaily').addEventListener('change', () => {
+      document.getElementById('filterKabupaten').value = document.getElementById('filterKabupatenDaily').value;
+      onGantiKabupatenWilayah();
+      onGantiKabupatenDaily();
+    });
+
+    function onGantiKabupatenDaily() {
+      const kab = document.getElementById('filterKabupatenDaily').value;
+      const selTanggal = document.getElementById('selectTanggalDaily');
+      const selKecDaily = document.getElementById('filterKecamatanDaily');
+
+      if (!kab || !STATE_APP.kabupatenMap[kab]) {
+        document.getElementById('badgeJumlahHari').textContent = '0';
+        document.getElementById('kontenUtamaDaily').classList.add('hidden');
+        document.getElementById('promptPilihKabupatenDaily').classList.remove('hidden');
+        selTanggal.innerHTML = '';
+        selKecDaily.innerHTML = `<option value="ALL_DETAIL">SEMUA KECAMATAN & KELURAHAN (LENGKAP)</option>`;
+        return;
+      }
+
+      document.getElementById('promptPilihKabupatenDaily').classList.add('hidden');
+      document.getElementById('kontenUtamaDaily').classList.remove('hidden');
+
+      const logs = STATE_APP.kabupatenMap[kab].dailyLogs || [];
+      document.getElementById('badgeJumlahHari').textContent = logs.length;
+
+      selTanggal.innerHTML = '';
+      for (let i = logs.length - 1; i >= 0; i--) {
+        const log = logs[i];
+        const opt = document.createElement('option');
+        opt.value = String(i);
+        const labelPembanding = i > 0 ? `(vs ${logs[i - 1].tanggal})` : '(Data Awal)';
+        opt.textContent = `${log.tanggal} ${labelPembanding}`;
+        selTanggal.appendChild(opt);
+      }
+      if (logs.length > 0) {
+        selTanggal.value = String(logs.length - 1);
+      }
+
+      const snap = STATE_APP.kabupatenMap[kab].latest;
+      const listKec = snap ? (snap.listKecamatan || []) : [];
+
+      selKecDaily.innerHTML = `
+        <option value="ALL_DETAIL">SEMUA KECAMATAN & KELURAHAN (LENGKAP)</option>
+        <option value="ALL">RINGKASAN SEMUA KECAMATAN SAJA</option>
+      `;
+
+      listKec.forEach((kec, idx) => {
+        const opt = document.createElement('option');
+        opt.value = kec.kodeKec || kec.nama.toUpperCase();
+        opt.textContent = `${idx + 1}. KECAMATAN ${kec.nama.toUpperCase()}`;
+        selKecDaily.appendChild(opt);
+      });
+
+      renderTabDaily();
+    }
+
+    // =========================================================================
+    // HELPER PARSER CSV & PEMBACA KOLOM AMAN
+    // =========================================================================
+    function parseCsvLine(line, delimiter) {
+      const out = [];
+      let cur = '';
+      let inQ = false;
+      for (let i = 0; i < line.length; i++) {
+        const c = line[i];
+        if (c === '"') {
+          if (inQ && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQ = !inQ;
+          }
+        } else if (c === delimiter && !inQ) {
+          out.push(cur.trim());
+          cur = '';
+        } else {
+          cur += c;
+        }
+      }
+      out.push(cur.trim());
+      return out;
+    }
+
+    function getColValue(row, idxMap, ...candidates) {
+      for (let i = 0; i < candidates.length; i++) {
+        const pos = idxMap[candidates[i]];
+        if (typeof pos === 'number' && pos >= 0 && pos < row.length) {
+          const val = row[pos];
+          return val === undefined || val === null ? '' : String(val).trim();
+        }
+      }
+      return '';
+    }
+
+    // =========================================================================
+    // UPLOAD CSV (MENDUKUNG 1 ATAU BANYAK KABUPATEN/KOTA SEKALIGUS)
+    // =========================================================================
+    const inputCsvEl = document.getElementById('inputCsvFile');
+    if (inputCsvEl && APP_AUTH.isAdmin) {
+      inputCsvEl.addEventListener('change', async function (e) {
+        const files = Array.from(e.target.files || []);
+        if (files.length === 0) return;
+
+        const tanggalDipilih = document.getElementById('inputTanggalUpload').value;
+        if (!tanggalDipilih) {
+          tampilkanNotif('Pilih Tanggal Laporan terlebih dahulu sebelum mengunggah CSV.', 'error');
+          this.value = '';
+          return;
+        }
+
+        const btnText = document.getElementById('btnUploadText');
+        btnText.textContent = 'Memproses & Menyimpan...';
+
+        const kabGroupMap = {};
+        let totalSemuaBaris = 0;
+
+        try {
+          for (const file of files) {
+            const rawText = await file.text();
+            const text = rawText.replace(/^\uFEFF/, '');
+            const lines = text.split(/\r?\n/);
+            if (lines.length < 2) continue;
+
+            const headerLine = lines[0];
+            const delimiter = headerLine.split(';').length >= headerLine.split(',').length ? ';' : ',';
+            const headers = parseCsvLine(headerLine, delimiter).map(h => h.trim().toLowerCase());
+            const idxMap = {};
+            headers.forEach((h, i) => {
+              if (h) idxMap[h] = i;
+            });
+
+            if (typeof idxMap['no_pbp'] !== 'number' || typeof idxMap['status_pbp'] !== 'number') {
+              throw new Error(`Format kolom pada file "${file.name}" tidak sesuai standar Banpang.`);
+            }
+
+            for (let i = 1; i < lines.length; i++) {
+              if (!lines[i].trim()) continue;
+              const row = parseCsvLine(lines[i], delimiter);
+              const noPbp = getColValue(row, idxMap, 'no_pbp');
+              if (!noPbp) continue;
+              totalSemuaBaris++;
+
+              const kodeKab = noPbp.slice(0, 4);
+              const kodeKec = noPbp.slice(0, 6);
+              const kodeKel = noPbp.slice(0, 10);
+
+              const kabNama = (getColValue(row, idxMap, 'kabupaten', 'kabupaten_kota', 'kota') || `WILAYAH ${kodeKab}`).toUpperCase();
+              const tahun = getColValue(row, idxMap, 'alokasi_tahun', 'tahun') || '2026';
+              const kecNama = getColValue(row, idxMap, 'kecamatan') || `KECAMATAN ${kodeKec}`;
+              const kelNama = getColValue(row, idxMap, 'kelurahan') || `KELURAHAN ${kodeKel}`;
+
+              const statusPbp = getColValue(row, idxMap, 'status_pbp').toLowerCase();
+              const statusSerah = getColValue(row, idxMap, 'status_serah', 'status_penyerahan').toLowerCase();
+              const verif = getColValue(row, idxMap, 'verification_status', 'status_verifikasi').toLowerCase();
+
+              if (!kabGroupMap[kabNama]) {
+                kabGroupMap[kabNama] = {
+                  kabupaten: kabNama,
+                  tahun: tahun,
+                  totalRows: 0,
+                  kecMap: {}
+                };
+              }
+              const gKab = kabGroupMap[kabNama];
+              gKab.totalRows++;
+
+              if (!gKab.kecMap[kecNama]) {
+                gKab.kecMap[kecNama] = { kodeKec, nama: kecNama, kelurahan: {} };
+              }
+              if (!gKab.kecMap[kecNama].kelurahan[kelNama]) {
+                gKab.kecMap[kecNama].kelurahan[kelNama] = {
+                  kodeKel, nama: kelNama,
+                  normal: 0, satu_kk: 0, perwakilan: 0, pengganti: 0,
+                  diserahkan: 0, belum_serah: 0,
+                  diterima: 0, ditolak: 0, belum_verif: 0
+                };
+              }
+
+              const t = gKab.kecMap[kecNama].kelurahan[kelNama];
+              if (statusPbp === 'normal') t.normal++;
+              else if (statusPbp === 'perwakilan (satu kk)') t.satu_kk++;
+              else if (statusPbp === 'perwakilan (beda kk)') t.perwakilan++;
+              else if (statusPbp === 'pengganti') t.pengganti++;
+
+              if (statusSerah === 'sudah diserahkan') t.diserahkan++;
+              else t.belum_serah++;
+
+              if (verif === 'sudah diverifikasi' || verif === 'verified') t.diterima++;
+              else if (verif === 'ditolak' || verif === 'rejected') t.ditolak++;
+              else t.belum_verif++;
+            }
+          }
+
+          const items = Object.values(kabGroupMap).map(g => ({
+            kabupaten: g.kabupaten,
+            tahun: g.tahun,
+            totalRows: g.totalRows,
+            listKecamatan: Object.values(g.kecMap)
+              .sort((a, b) => a.kodeKec.localeCompare(b.kodeKec) || a.nama.localeCompare(b.nama))
+              .map(k => ({
+                kodeKec: k.kodeKec,
+                nama: k.nama,
+                kelurahan: Object.values(k.kelurahan).sort((a, b) => a.nama.localeCompare(b.nama))
+              }))
+          }));
+
+          if (items.length === 0) {
+            throw new Error('Tidak ada baris data valid ditemukan pada file CSV.');
+          }
+
+          const payload = { tanggal: tanggalDipilih, items };
+          const kabTerakhir = items[items.length - 1].kabupaten;
+
+          google.script.run
+            .withSuccessHandler((resServer) => {
+              btnText.textContent = 'Upload & Publikasikan CSV';
+              document.getElementById('inputCsvFile').value = '';
+              terimaDataServer(resServer, items.length === 1 ? kabTerakhir : '');
+              const daftarKabTxt = items.map(x => x.kabupaten).join(', ');
+              tampilkanNotif(`Berhasil! Data tanggal ${tanggalDipilih} (${fmtNum(totalSemuaBaris)} baris untuk ${daftarKabTxt}) sudah tersimpan & tampil untuk semua pengunjung.`);
+            })
+            .withFailureHandler((err) => {
+              btnText.textContent = 'Upload & Publikasikan CSV';
+              document.getElementById('inputCsvFile').value = '';
+              tampilkanNotif('Gagal menyimpan: ' + err.message, 'error');
+            })
+            .simpanSnapshotHarian(payload, APP_AUTH.adminKey);
+
+        } catch (err) {
+          btnText.textContent = 'Upload & Publikasikan CSV';
+          document.getElementById('inputCsvFile').value = '';
+          tampilkanNotif(err.message, 'error');
+        }
+      });
+    }
+
+    function hitungTotalKecamatan(kec) {
+      const sum = {
+        kodeKec: kec.kodeKec,
+        nama: kec.nama.toUpperCase(),
+        normal: 0, satu_kk: 0, perwakilan: 0, pengganti: 0,
+        total: 0, diserahkan: 0, belum_serah: 0,
+        diterima: 0, ditolak: 0, belum_verif: 0
+      };
+      (kec.kelurahan || []).forEach(kel => {
+        sum.normal += kel.normal || 0;
+        sum.satu_kk += kel.satu_kk || 0;
+        sum.perwakilan += kel.perwakilan || 0;
+        sum.pengganti += kel.pengganti || 0;
+        sum.diserahkan += kel.diserahkan || 0;
+        sum.belum_serah += kel.belum_serah || 0;
+        sum.diterima += kel.diterima || 0;
+        sum.ditolak += kel.ditolak || 0;
+        sum.belum_verif += kel.belum_verif || 0;
+      });
+      sum.total = sum.normal + sum.satu_kk + sum.perwakilan + sum.pengganti;
+      return sum;
+    }
+
+    // =========================================================================
+    // HELPER BLOK TABEL REKAP
+    // Warna sub-header atas dan baris PERSENTASE disamakan untuk semua tabel
+    // =========================================================================
+    function buatHtmlBlokTabel(opsi) {
+      const {
+        judulBlok, subJudulBlok, kolomWilayahLabel, rows,
+        showDelta, modeAngka, klikKecamatanHandler
+      } = opsi;
+
+      const grand = {
+        normal: 0, satu_kk: 0, perwakilan: 0, pengganti: 0,
+        total: 0, diserahkan: 0, belum_serah: 0,
+        diterima: 0, ditolak: 0, belum_verif: 0,
+        d_normal: 0, d_satu_kk: 0, d_perwakilan: 0, d_pengganti: 0,
+        d_total: 0, d_diserahkan: 0, d_belum_serah: 0,
+        d_diterima: 0, d_ditolak: 0, d_belum_verif: 0
+      };
+
+      const renderCell = (val, delta, jenis = 'positif') => {
+        if (!showDelta || delta === null || delta === undefined) {
+          return `<span class="font-medium">${fmtNum(val)}</span>`;
+        }
+
+        const sign = delta > 0 ? '+' : '';
+        let badgeClass = 'bg-slate-100 text-slate-400';
+
+        if (delta > 0) {
+          if (jenis === 'ditolak') badgeClass = 'bg-red-100 text-red-700 font-bold';
+          else if (jenis === 'sisa') badgeClass = 'bg-amber-100 text-amber-800 font-bold';
+          else badgeClass = 'bg-emerald-100 text-emerald-700 font-bold';
+        } else if (delta < 0) {
+          if (jenis === 'sisa') badgeClass = 'bg-sky-100 text-sky-700 font-bold';
+          else badgeClass = 'bg-red-100 text-red-700 font-bold';
+        }
+
+        if (modeAngka === 'DELTA_ONLY') {
+          return `<span class="inline-block text-xs px-2 py-0.5 rounded ${badgeClass}">${sign}${fmtNum(delta)}</span>`;
+        }
+
+        return `
+          <div class="leading-tight">
+            <div class="font-semibold text-slate-800">${fmtNum(val)}</div>
+            <div class="mt-0.5">
+              <span class="inline-block text-[10px] px-1.5 py-0.2 rounded ${badgeClass}">${sign}${fmtNum(delta)}</span>
+            </div>
+          </div>
+        `;
+      };
+
+      let tbodyHtml = '';
+      rows.forEach((r, idx) => {
+        const rowTotal = r.normal + r.satu_kk + r.perwakilan + r.pengganti;
+        const dTotal = (r.d_normal || 0) + (r.d_satu_kk || 0) + (r.d_perwakilan || 0) + (r.d_pengganti || 0);
+
+        grand.normal += r.normal;
+        grand.satu_kk += r.satu_kk;
+        grand.perwakilan += r.perwakilan;
+        grand.pengganti += r.pengganti;
+        grand.total += rowTotal;
+        grand.diserahkan += r.diserahkan;
+        grand.belum_serah += r.belum_serah;
+        grand.diterima += r.diterima;
+        grand.ditolak += r.ditolak;
+        grand.belum_verif += r.belum_verif;
+
+        if (showDelta && r.hasPrev) {
+          grand.d_normal += r.d_normal;
+          grand.d_satu_kk += r.d_satu_kk;
+          grand.d_perwakilan += r.d_perwakilan;
+          grand.d_pengganti += r.d_pengganti;
+          grand.d_total += dTotal;
+          grand.d_diserahkan += r.d_diserahkan;
+          grand.d_belum_serah += r.d_belum_serah;
+          grand.d_diterima += r.d_diterima;
+          grand.d_ditolak += r.d_ditolak;
+          grand.d_belum_verif += r.d_belum_verif;
+        }
+
+        const hasPrev = showDelta && r.hasPrev;
+        const namaCell = klikKecamatanHandler
+          ? `<button onclick="${klikKecamatanHandler(r)}" class="text-left font-bold text-blue-700 hover:underline">${r.nama}</button>`
+          : `<span class="font-medium text-slate-800">${r.nama}</span>`;
+
+        tbodyHtml += `
+          <tr class="hover:bg-slate-50 transition">
+            <td>${idx + 1}</td>
+            <td class="text-left garis-tebal">${namaCell}</td>
+            <td class="bg-slate-50 font-bold">${renderCell(rowTotal, hasPrev ? dTotal : null, 'positif')}</td>
+            <td>${renderCell(r.diserahkan, hasPrev ? r.d_diserahkan : null, 'positif')}</td>
+            <td class="garis-tebal">${renderCell(r.belum_serah, hasPrev ? r.d_belum_serah : null, 'sisa')}</td>
+            <td>${renderCell(r.normal, hasPrev ? r.d_normal : null, 'positif')}</td>
+            <td>${renderCell(r.satu_kk, hasPrev ? r.d_satu_kk : null, 'positif')}</td>
+            <td>${renderCell(r.perwakilan, hasPrev ? r.d_perwakilan : null, 'positif')}</td>
+            <td class="garis-tebal">${renderCell(r.pengganti, hasPrev ? r.d_pengganti : null, 'positif')}</td>
+            <td>${renderCell(r.diterima, hasPrev ? r.d_diterima : null, 'positif')}</td>
+            <td>${renderCell(r.ditolak, hasPrev ? r.d_ditolak : null, 'ditolak')}</td>
+            <td>${renderCell(r.belum_verif, hasPrev ? r.d_belum_verif : null, 'sisa')}</td>
+          </tr>
+        `;
+      });
+
+      const hasGrandPrev = showDelta && rows.some(r => r.hasPrev);
+
+      return `
+        <div class="kecamatan-block bg-white p-5 rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+          <div class="mb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+            <div>
+              <h3 class="text-base font-bold text-slate-800">${judulBlok}</h3>
+              <p class="text-xs text-slate-500">${subJudulBlok}</p>
+            </div>
+            <span class="text-xs font-bold bg-blue-50 text-blue-800 px-2.5 py-1 rounded border border-blue-200">
+              Total PBP: ${fmtNum(grand.total)} | Diserahkan: ${fmtPct(grand.diserahkan, grand.total)}
+            </span>
+          </div>
+
+          <table class="rekap-table w-full border-collapse text-center">
+            <thead>
+              <tr class="bg-sky-500 text-white font-bold">
+                <th rowspan="2" class="w-10">NO</th>
+                <th rowspan="2" class="text-left min-w-[185px] garis-tebal">${kolomWilayahLabel}</th>
+                <th colspan="3" class="garis-tebal">PBP</th>
+                <th colspan="4" class="garis-tebal">STATUS PENYERAHAN</th>
+                <th colspan="3">VERIFIKASI</th>
+              </tr>
+              <tr class="font-bold text-slate-900">
+                <!-- SUBHEADER PBP -->
+                <th class="bg-blue-200">TOTAL</th>
+                <th class="bg-green-400">DISERAHKAN</th>
+                <th class="bg-amber-400 garis-tebal">BELUM</th>
+                <!-- SUBHEADER STATUS PENYERAHAN -->
+                <th class="bg-white">NORMAL</th>
+                <th class="bg-yellow-300">1KK</th>
+                <th class="bg-green-400">PERWAKILAN</th>
+                <th class="bg-fuchsia-300 garis-tebal">PENGGANTI</th>
+                <!-- SUBHEADER VERIFIKASI -->
+                <th class="bg-green-400">DITERIMA</th>
+                <th class="bg-red-500 text-white">DITOLAK</th>
+                <th class="bg-slate-200">BELUM</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+              ${tbodyHtml}
+            </tbody>
+            <tfoot class="font-bold">
+              <tr class="bg-slate-100 text-slate-900">
+                <td colspan="2" class="text-right pr-3 garis-tebal">TOTAL</td>
+                <td class="bg-blue-100">${renderCell(grand.total, hasGrandPrev ? grand.d_total : null, 'positif')}</td>
+                <td>${renderCell(grand.diserahkan, hasGrandPrev ? grand.d_diserahkan : null, 'positif')}</td>
+                <td class="garis-tebal">${renderCell(grand.belum_serah, hasGrandPrev ? grand.d_belum_serah : null, 'sisa')}</td>
+                <td>${renderCell(grand.normal, hasGrandPrev ? grand.d_normal : null, 'positif')}</td>
+                <td>${renderCell(grand.satu_kk, hasGrandPrev ? grand.d_satu_kk : null, 'positif')}</td>
+                <td>${renderCell(grand.perwakilan, hasGrandPrev ? grand.d_perwakilan : null, 'positif')}</td>
+                <td class="garis-tebal">${renderCell(grand.pengganti, hasGrandPrev ? grand.d_pengganti : null, 'positif')}</td>
+                <td>${renderCell(grand.diterima, hasGrandPrev ? grand.d_diterima : null, 'positif')}</td>
+                <td>${renderCell(grand.ditolak, hasGrandPrev ? grand.d_ditolak : null, 'ditolak')}</td>
+                <td>${renderCell(grand.belum_verif, hasGrandPrev ? grand.d_belum_verif : null, 'sisa')}</td>
+              </tr>
+              <tr class="text-slate-900">
+                <td colspan="2" class="text-right pr-3 bg-slate-50 garis-tebal">PERSENTASE</td>
+                <!-- PERSENTASE PBP (SAMA DENGAN SUBHEADER ATAS) -->
+                <td class="bg-blue-200">100.00%</td>
+                <td class="bg-green-400">${fmtPct(grand.diserahkan, grand.total)}</td>
+                <td class="bg-amber-400 garis-tebal">${fmtPct(grand.belum_serah, grand.total)}</td>
+                <!-- PERSENTASE STATUS PENYERAHAN (SAMA DENGAN SUBHEADER ATAS) -->
+                <td class="bg-white">${fmtPct(grand.normal, grand.total)}</td>
+                <td class="bg-yellow-300">${fmtPct(grand.satu_kk, grand.total)}</td>
+                <td class="bg-green-400">${fmtPct(grand.perwakilan, grand.total)}</td>
+                <td class="bg-fuchsia-300 garis-tebal">${fmtPct(grand.pengganti, grand.total)}</td>
+                <!-- PERSENTASE VERIFIKASI (SAMA DENGAN SUBHEADER ATAS) -->
+                <td class="bg-green-400">${fmtPct(grand.diterima, grand.total)}</td>
+                <td class="bg-red-500 text-white">${fmtPct(grand.ditolak, grand.total)}</td>
+                <td class="bg-slate-200">${fmtPct(grand.belum_verif, grand.total)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // RENDER TAB 1: REKAP WILAYAH TERKINI
+    // =========================================================================
+    document.getElementById('filterKecamatan').addEventListener('change', renderTabWilayah);
+
+    function pilihKecamatanDiTab1(kodeKec) {
+      const kab = document.getElementById('filterKabupaten').value;
+      const snap = STATE_APP.kabupatenMap[kab]?.latest;
+      if (!snap) return;
+
+      const idx = snap.listKecamatan.findIndex(k => k.kodeKec === kodeKec);
+      if (idx !== -1) {
+        document.getElementById('filterKecamatan').value = String(idx);
+        renderTabWilayah();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+
+    function renderTabWilayah() {
+      const kab = document.getElementById('filterKabupaten').value;
+      if (!kab || !STATE_APP.kabupatenMap[kab]) return;
+
+      const snap = STATE_APP.kabupatenMap[kab].latest;
+      if (!snap) return;
+
+      const filterVal = document.getElementById('filterKecamatan').value;
+      document.getElementById('judulDashboard').textContent = `HASIL REKAPITULASI PENYALURAN BANPANG ${snap.meta.tahun}`;
+      document.getElementById('subJudulDashboard').textContent = `${snap.meta.kabupaten} | ${snap.listKecamatan.length} KECAMATAN`;
+      document.getElementById('badgeTanggalAktif').textContent = `Data Tanggal: ${snap.tanggal}`;
+      document.getElementById('infoStatusData').textContent = `Total ${fmtNum(snap.meta.totalRows)} PBP | Dipublikasikan: ${snap.updatedAt}`;
+
+      const container = document.getElementById('containerTabelWilayah');
+      let chartRows = [];
+      let grandKpi = {
+        normal: 0, satu_kk: 0, perwakilan: 0, pengganti: 0,
+        total: 0, diserahkan: 0, belum_serah: 0,
+        diterima: 0, ditolak: 0, belum_verif: 0
+      };
+
+      if (filterVal === 'ALL' || filterVal === 'ALL_DETAIL') {
+        const ringkasanKec = snap.listKecamatan.map(hitungTotalKecamatan);
+        chartRows = ringkasanKec;
+        ringkasanKec.forEach(s => {
+          grandKpi.normal += s.normal;
+          grandKpi.satu_kk += s.satu_kk;
+          grandKpi.perwakilan += s.perwakilan;
+          grandKpi.pengganti += s.pengganti;
+          grandKpi.total += s.total;
+          grandKpi.diserahkan += s.diserahkan;
+          grandKpi.belum_serah += s.belum_serah;
+          grandKpi.diterima += s.diterima;
+          grandKpi.ditolak += s.ditolak;
+          grandKpi.belum_verif += s.belum_verif;
+        });
+
+        document.getElementById('judulChartBatang').textContent = 'Progres Penyerahan per Kecamatan (Diserahkan vs Belum)';
+        document.getElementById('kpiWilayahCount').textContent = `${snap.listKecamatan.length} Kecamatan`;
+
+        if (filterVal === 'ALL') {
+          container.innerHTML = buatHtmlBlokTabel({
+            judulBlok: `REKAPITULASI ${snap.listKecamatan.length} KECAMATAN - ${snap.meta.kabupaten}`,
+            subJudulBlok: 'Klik nama kecamatan untuk melihat rincian kelurahan',
+            kolomWilayahLabel: 'KECAMATAN',
+            rows: ringkasanKec,
+            showDelta: false,
+            klikKecamatanHandler: (r) => `pilihKecamatanDiTab1('${r.kodeKec}')`
+          });
+        } else {
+          container.innerHTML = snap.listKecamatan.map((kec, i) => buatHtmlBlokTabel({
+            judulBlok: `${i + 1}. KECAMATAN : ${kec.nama.toUpperCase()} (${snap.meta.kabupaten})`,
+            subJudulBlok: `Daftar ${kec.kelurahan.length} Kelurahan`,
+            kolomWilayahLabel: 'KELURAHAN',
+            rows: kec.kelurahan,
+            showDelta: false
+          })).join('');
+        }
+      } else {
+        const kec = snap.listKecamatan[Number(filterVal)];
+        const sumKec = hitungTotalKecamatan(kec);
+        chartRows = kec.kelurahan;
+        grandKpi = sumKec;
+
+        document.getElementById('judulChartBatang').textContent = `Progres Penyerahan per Kelurahan - Kec. ${kec.nama}`;
+        document.getElementById('kpiWilayahCount').textContent = `${kec.kelurahan.length} Kelurahan`;
+
+        container.innerHTML = buatHtmlBlokTabel({
+          judulBlok: `KECAMATAN : ${kec.nama.toUpperCase()} (${snap.meta.kabupaten})`,
+          subJudulBlok: `Daftar ${kec.kelurahan.length} Kelurahan`,
+          kolomWilayahLabel: 'KELURAHAN',
+          rows: kec.kelurahan,
+          showDelta: false
+        });
+      }
+
+      const pctSerah = grandKpi.total > 0 ? ((grandKpi.diserahkan / grandKpi.total) * 100).toFixed(2) : '0.00';
+      document.getElementById('kpiTotal').textContent = fmtNum(grandKpi.total);
+      document.getElementById('kpiDiserahkan').textContent = fmtNum(grandKpi.diserahkan);
+      document.getElementById('kpiPctSerah').textContent = `${pctSerah}%`;
+      document.getElementById('barSerah').style.width = `${pctSerah}%`;
+
+      document.getElementById('kpiBelumSerah').textContent = fmtNum(grandKpi.belum_serah);
+      document.getElementById('kpiPctBelum').textContent = fmtPct(grandKpi.belum_serah, grandKpi.total);
+
+      document.getElementById('kpiDiterima').textContent = fmtNum(grandKpi.diterima);
+      document.getElementById('kpiPctVerif').textContent = fmtPct(grandKpi.diterima, grandKpi.total);
+      document.getElementById('kpiVerifDetail').textContent = `Ditolak: ${fmtNum(grandKpi.ditolak)} | Belum: ${fmtNum(grandKpi.belum_verif)}`;
+
+      updateChartsWilayah(chartRows, grandKpi);
+    }
+
+    function updateChartsWilayah(rows, grand) {
+      const labels = rows.map(r => r.nama);
+      const dataSerah = rows.map(r => r.diserahkan);
+      const dataBelum = rows.map(r => r.belum_serah);
+
+      if (chartBarInstance) chartBarInstance.destroy();
+      chartBarInstance = new Chart(document.getElementById('chartPenyerahan'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Sudah Diserahkan', data: dataSerah, backgroundColor: '#10b981', borderRadius: 4 },
+            { label: 'Belum Diserahkan', data: dataBelum, backgroundColor: '#f59e0b', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { stacked: true, ticks: { font: { size: 10 } } },
+            y: { stacked: true, beginAtZero: true }
+          },
+          plugins: { legend: { position: 'top' } }
+        }
+      });
+
+      if (chartDonutInstance) chartDonutInstance.destroy();
+      chartDonutInstance = new Chart(document.getElementById('chartStatus'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Normal', 'Perwakilan 1 KK', 'Perwakilan Beda KK', 'Pengganti'],
+          datasets: [{
+            data: [grand.normal, grand.satu_kk, grand.perwakilan, grand.pengganti],
+            backgroundColor: ['#3b82f6', '#eab308', '#22c55e', '#d946ef']
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } }
+        }
+      });
+    }
+
+    // =========================================================================
+    // RENDER TAB 2: REKAP DAILY (KECAMATAN & KELURAHAN + DELTA HARIAN)
+    // =========================================================================
+    document.getElementById('selectTanggalDaily').addEventListener('change', renderTabDaily);
+    document.getElementById('filterKecamatanDaily').addEventListener('change', renderTabDaily);
+    document.getElementById('modeAngkaDaily').addEventListener('change', renderTabDaily);
+
+    function pilihKecamatanDiDaily(kodeKec) {
+      document.getElementById('filterKecamatanDaily').value = kodeKec;
+      renderTabDaily();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function bangunPerbandinganHarian(currLog, prevLog) {
+      const prevKecMap = {};
+      const prevKelMap = {};
+
+      if (prevLog && Array.isArray(prevLog.listKecamatan)) {
+        prevLog.listKecamatan.forEach(k => {
+          const keyKec = k.kodeKec || k.nama.toUpperCase();
+          prevKecMap[keyKec] = hitungTotalKecamatan(k);
+          (k.kelurahan || []).forEach(kel => {
+            const keyKel = kel.kodeKel || `${keyKec}_${kel.nama.toUpperCase()}`;
+            prevKelMap[keyKel] = kel;
+          });
+        });
+      }
+
+      return currLog.listKecamatan.map(kec => {
+        const keyKec = kec.kodeKec || kec.nama.toUpperCase();
+        const currKecSum = hitungTotalKecamatan(kec);
+        const prevKecSum = prevKecMap[keyKec] || null;
+
+        const kelurahanWithDelta = (kec.kelurahan || []).map(kel => {
+          const keyKel = kel.kodeKel || `${keyKec}_${kel.nama.toUpperCase()}`;
+          const prevKel = prevKelMap[keyKel] || null;
+          const hasPrev = Boolean(prevKel);
+
+          return {
+            ...kel,
+            hasPrev,
+            d_normal: hasPrev ? (kel.normal - prevKel.normal) : 0,
+            d_satu_kk: hasPrev ? (kel.satu_kk - prevKel.satu_kk) : 0,
+            d_perwakilan: hasPrev ? (kel.perwakilan - prevKel.perwakilan) : 0,
+            d_pengganti: hasPrev ? (kel.pengganti - prevKel.pengganti) : 0,
+            d_diserahkan: hasPrev ? (kel.diserahkan - prevKel.diserahkan) : 0,
+            d_belum_serah: hasPrev ? (kel.belum_serah - prevKel.belum_serah) : 0,
+            d_diterima: hasPrev ? (kel.diterima - prevKel.diterima) : 0,
+            d_ditolak: hasPrev ? (kel.ditolak - prevKel.ditolak) : 0,
+            d_belum_verif: hasPrev ? (kel.belum_verif - prevKel.belum_verif) : 0
+          };
+        });
+
+        const hasPrevKec = Boolean(prevKecSum);
+        return {
+          ...currKecSum,
+          hasPrev: hasPrevKec,
+          d_normal: hasPrevKec ? (currKecSum.normal - prevKecSum.normal) : 0,
+          d_satu_kk: hasPrevKec ? (currKecSum.satu_kk - prevKecSum.satu_kk) : 0,
+          d_perwakilan: hasPrevKec ? (currKecSum.perwakilan - prevKecSum.perwakilan) : 0,
+          d_pengganti: hasPrevKec ? (currKecSum.pengganti - prevKecSum.pengganti) : 0,
+          d_diserahkan: hasPrevKec ? (currKecSum.diserahkan - prevKecSum.diserahkan) : 0,
+          d_belum_serah: hasPrevKec ? (currKecSum.belum_serah - prevKecSum.belum_serah) : 0,
+          d_diterima: hasPrevKec ? (currKecSum.diterima - prevKecSum.diterima) : 0,
+          d_ditolak: hasPrevKec ? (currKecSum.ditolak - prevKecSum.ditolak) : 0,
+          d_belum_verif: hasPrevKec ? (currKecSum.belum_verif - prevKecSum.belum_verif) : 0,
+          kelurahanList: kelurahanWithDelta
+        };
+      });
+    }
+
+    function renderTabDaily() {
+      const kab = document.getElementById('filterKabupatenDaily').value;
+      if (!kab || !STATE_APP.kabupatenMap[kab]) return;
+
+      const logs = STATE_APP.kabupatenMap[kab].dailyLogs || [];
+      const container = document.getElementById('containerTabelDaily');
+
+      if (logs.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white p-8 rounded-xl shadow-sm border border-slate-200 text-center text-slate-400 text-xs">
+            Belum ada riwayat upload harian untuk ${kab}.
+          </div>
+        `;
+        return;
+      }
+
+      const selectedIdx = Number(document.getElementById('selectTanggalDaily').value);
+      const currLog = logs[selectedIdx] || logs[logs.length - 1];
+      const prevLog = selectedIdx > 0 ? logs[selectedIdx - 1] : null;
+      const scopeFilter = document.getElementById('filterKecamatanDaily').value;
+      const modeAngka = document.getElementById('modeAngkaDaily').value;
+
+      const infoEl = document.getElementById('infoPembandingDaily');
+      if (prevLog) {
+        infoEl.innerHTML = `
+          Menampilkan Rekap Daily <b>${kab}</b> tanggal <b>${currLog.tanggal}</b> dibandingkan dengan tanggal <b>${prevLog.tanggal}</b>.
+          Angka di dalam badge hijau/merah menunjukkan <b>penambahan (+) pada hari tersebut</b>.
+        `;
+      } else {
+        infoEl.innerHTML = `
+          Menampilkan Rekap Daily <b>${kab}</b> tanggal <b>${currLog.tanggal}</b> (<b>Data Hari Pertama / Awal</b> - belum ada pembanding hari sebelumnya).
+        `;
+      }
+
+      const dataHarian = bangunPerbandinganHarian(currLog, prevLog);
+
+      const filteredKecList = (scopeFilter === 'ALL_DETAIL' || scopeFilter === 'ALL')
+        ? dataHarian
+        : dataHarian.filter(k => (k.kodeKec || k.nama) === scopeFilter);
+
+      const kpi = {
+        diserahkan: 0, d_diserahkan: 0,
+        diterima: 0, d_diterima: 0,
+        ditolak: 0, d_ditolak: 0,
+        d_normal: 0, d_satu_kk: 0, d_perwakilan: 0, d_pengganti: 0
+      };
+
+      filteredKecList.forEach(k => {
+        kpi.diserahkan += k.diserahkan;
+        kpi.d_diserahkan += k.d_diserahkan;
+        kpi.diterima += k.diterima;
+        kpi.d_diterima += k.d_diterima;
+        kpi.ditolak += k.ditolak;
+        kpi.d_ditolak += k.d_ditolak;
+        kpi.d_normal += k.d_normal;
+        kpi.d_satu_kk += k.d_satu_kk;
+        kpi.d_perwakilan += k.d_perwakilan;
+        kpi.d_pengganti += k.d_pengganti;
+      });
+
+      const fmtDeltaHeader = (val) => `${val >= 0 ? '+' : ''}${fmtNum(val)}`;
+      document.getElementById('dailyKpiSerah').textContent = prevLog ? fmtDeltaHeader(kpi.d_diserahkan) : fmtNum(kpi.diserahkan);
+      document.getElementById('dailyKpiSerahSub').textContent = `Total kumulatif: ${fmtNum(kpi.diserahkan)} PBP`;
+
+      document.getElementById('dailyKpiTerima').textContent = prevLog ? fmtDeltaHeader(kpi.d_diterima) : fmtNum(kpi.diterima);
+      document.getElementById('dailyKpiTerimaSub').textContent = `Total diterima: ${fmtNum(kpi.diterima)} PBP`;
+
+      document.getElementById('dailyKpiTolak').textContent = prevLog ? fmtDeltaHeader(kpi.d_ditolak) : fmtNum(kpi.ditolak);
+      document.getElementById('dailyKpiTolakSub').textContent = `Total ditolak: ${fmtNum(kpi.ditolak)} PBP`;
+
+      document.getElementById('dailyKpiStatusDetail').innerHTML = prevLog
+        ? `Normal: <b>${fmtDeltaHeader(kpi.d_normal)}</b> | 1KK: <b>${fmtDeltaHeader(kpi.d_satu_kk)}</b><br>Perwakilan: <b>${fmtDeltaHeader(kpi.d_perwakilan)}</b> | Pengganti: <b>${fmtDeltaHeader(kpi.d_pengganti)}</b>`
+        : `Data awal tanggal ${currLog.tanggal}<br>Upload hari berikutnya untuk melihat selisih harian`;
+
+      if (scopeFilter === 'ALL') {
+        container.innerHTML = buatHtmlBlokTabel({
+          judulBlok: `REKAP DAILY ${dataHarian.length} KECAMATAN - ${kab} (${currLog.tanggal})`,
+          subJudulBlok: prevLog
+            ? `Perbandingan terhadap ${prevLog.tanggal} | Klik nama kecamatan untuk rincian kelurahan`
+            : `Data Awal Tanggal ${currLog.tanggal}`,
+          kolomWilayahLabel: 'KECAMATAN',
+          rows: dataHarian,
+          showDelta: Boolean(prevLog),
+          modeAngka,
+          klikKecamatanHandler: (r) => `pilihKecamatanDiDaily('${r.kodeKec}')`
+        });
+      } else if (scopeFilter === 'ALL_DETAIL') {
+        container.innerHTML = dataHarian.map((kec, idx) => buatHtmlBlokTabel({
+          judulBlok: `${idx + 1}. KECAMATAN : ${kec.nama} - ${kab} (${currLog.tanggal})`,
+          subJudulBlok: prevLog
+            ? `Rincian ${kec.kelurahanList.length} Kelurahan | Penambahan harian dibanding ${prevLog.tanggal}`
+            : `Rincian ${kec.kelurahanList.length} Kelurahan (Data Awal)`,
+          kolomWilayahLabel: 'KELURAHAN',
+          rows: kec.kelurahanList,
+          showDelta: Boolean(prevLog),
+          modeAngka
+        })).join('');
+      } else {
+        const targetKec = filteredKecList[0];
+        if (!targetKec) return;
+        container.innerHTML = buatHtmlBlokTabel({
+          judulBlok: `KECAMATAN : ${targetKec.nama} - ${kab} (${currLog.tanggal})`,
+          subJudulBlok: prevLog
+            ? `Rincian ${targetKec.kelurahanList.length} Kelurahan | Penambahan harian dibanding ${prevLog.tanggal}`
+            : `Rincian ${targetKec.kelurahanList.length} Kelurahan (Data Awal)`,
+          kolomWilayahLabel: 'KELURAHAN',
+          rows: targetKec.kelurahanList,
+          showDelta: Boolean(prevLog),
+          modeAngka
+        });
+      }
+    }
+
+    function exportDailyKeCsv() {
+      const kab = document.getElementById('filterKabupatenDaily').value;
+      if (!kab || !STATE_APP.kabupatenMap[kab]) return;
+
+      const logs = STATE_APP.kabupatenMap[kab].dailyLogs || [];
+      if (logs.length === 0) return;
+
+      const selectedIdx = Number(document.getElementById('selectTanggalDaily').value);
+      const currLog = logs[selectedIdx] || logs[logs.length - 1];
+      const prevLog = selectedIdx > 0 ? logs[selectedIdx - 1] : null;
+      const dataHarian = bangunPerbandinganHarian(currLog, prevLog);
+
+      const header = [
+        'Tanggal', 'Kabupaten_Kota', 'Kecamatan', 'Kelurahan',
+        'Total_PBP', 'Diserahkan', 'Tambah_Diserahkan', 'Belum_Diserahkan',
+        'Normal', 'Tambah_Normal', '1KK', 'Tambah_1KK',
+        'Perwakilan', 'Tambah_Perwakilan', 'Pengganti', 'Tambah_Pengganti',
+        'Diterima', 'Tambah_Diterima', 'Ditolak', 'Tambah_Ditolak', 'Belum_Verifikasi'
+      ];
+
+      const lines = [header.join(';')];
+      dataHarian.forEach(kec => {
+        kec.kelurahanList.forEach(kel => {
+          const tot = kel.normal + kel.satu_kk + kel.perwakilan + kel.pengganti;
+          lines.push([
+            currLog.tanggal,
+            `"${kab}"`,
+            `"${kec.nama}"`,
+            `"${kel.nama}"`,
+            tot,
+            kel.diserahkan, kel.d_diserahkan,
+            kel.belum_serah,
+            kel.normal, kel.d_normal,
+            kel.satu_kk, kel.d_satu_kk,
+            kel.perwakilan, kel.d_perwakilan,
+            kel.pengganti, kel.d_pengganti,
+            kel.diterima, kel.d_diterima,
+            kel.ditolak, kel.d_ditolak,
+            kel.belum_verif
+          ].join(';'));
+        });
+      });
+
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `REKAP_DAILY_${kab.replace(/\s+/g, '_')}_${currLog.tanggal}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function konfirmasiHapusTanggalAktif() {
+      if (!APP_AUTH.isAdmin) return;
+      const kab = document.getElementById('filterKabupatenDaily').value;
+      if (!kab || !STATE_APP.kabupatenMap[kab]) return;
+
+      const logs = STATE_APP.kabupatenMap[kab].dailyLogs || [];
+      const selectedIdx = Number(document.getElementById('selectTanggalDaily').value);
+      const currLog = logs[selectedIdx];
+      if (!currLog) return;
+
+      if (!confirm(`Hapus riwayat Rekap Daily ${kab} tanggal ${currLog.tanggal}?`)) return;
+      google.script.run
+        .withSuccessHandler((resServer) => {
+          terimaDataServer(resServer, kab);
+          tampilkanNotif(`Riwayat ${kab} tanggal ${currLog.tanggal} berhasil dihapus.`);
+        })
+        .withFailureHandler((err) => {
+          tampilkanNotif('Gagal menghapus: ' + err.message, 'error');
+        })
+        .hapusLogDaily(currLog.tanggal, kab, APP_AUTH.adminKey);
+    }
+  </script>
+</body>
+</html>
